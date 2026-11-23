@@ -28,8 +28,8 @@ if [ "${NETWORK_POLICY:-0}" = 1 ]; then
   say "Calico $CALICO_VERSION (enforces NetworkPolicy)"
   kubectl apply -f "https://raw.githubusercontent.com/projectcalico/calico/${CALICO_VERSION}/manifests/calico.yaml" >/dev/null
   kubectl -n kube-system set env daemonset/calico-node CALICO_IPV4POOL_CIDR=10.244.0.0/16 >/dev/null
-  kubectl -n kube-system rollout status daemonset/calico-node --timeout=300s
-  kubectl wait --for=condition=Ready nodes --all --timeout=300s >/dev/null
+  kubectl -n kube-system rollout status daemonset/calico-node --timeout="$ROLLOUT_TIMEOUT"
+  kubectl wait --for=condition=Ready nodes --all --timeout="$ROLLOUT_TIMEOUT" >/dev/null
 fi
 
 if [ "${LOCAL_REGISTRY:-0}" = 1 ]; then
@@ -44,6 +44,6 @@ fi
 
 say "RabbitMQ operator $RABBITMQ_OPERATOR_VERSION"
 kubectl apply -f "https://github.com/rabbitmq/cluster-operator/releases/download/${RABBITMQ_OPERATOR_VERSION}/cluster-operator.yml" >/dev/null
-kubectl -n rabbitmq-system rollout status deploy/rabbitmq-cluster-operator --timeout=180s
+kubectl -n rabbitmq-system rollout status deploy/rabbitmq-cluster-operator --timeout="$ROLLOUT_TIMEOUT"
 kubectl get ns "$NAMESPACE" >/dev/null 2>&1 || kubectl create ns "$NAMESPACE"
 say "Cluster ready (context $KCTX, namespace $NAMESPACE)"

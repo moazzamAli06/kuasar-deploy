@@ -2,6 +2,9 @@
 LOCAL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 set -a; . "$LOCAL_DIR/versions.env"; . "$LOCAL_DIR/ports.env"; set +a
 KCTX="kind-$CLUSTER_NAME"
+# How long to wait for a rollout. The first run pulls about 1 GB of images (Argo CD alone is 230 MB), which takes longer than 5 minutes on a slow
+# connection. Kubernetes itself gives up on a Deployment after 10 minutes without progress: if a script then stops, just run it again, it continues.
+ROLLOUT_TIMEOUT="${ROLLOUT_TIMEOUT:-900s}"
 
 say()  { printf '\033[1m==> %s\033[0m\n' "$*"; }
 warn() { printf '\033[33m!! %s\033[0m\n' "$*" >&2; }
