@@ -90,7 +90,10 @@ Useful: `kubectl -n kuasar-local logs deploy/identity`, `kubectl -n kuasar-local
 
 ## 6. The sandbox (building and previewing projects)
 
-The sandbox needs Docker and, in the cloud, gVisor, so it runs **outside** the cluster. Locally the cluster calls it at `host.docker.internal:8080/8090` (the overlay turns the `sandbox` Service into an ExternalName). Start it from `infrastructure/sandbox-host/` in the `kuasarai` repo on Docker Desktop, with its database, RabbitMQ and service URLs set to the NodePorts `localhost:30432`, `30672`, `30101`, `30102`, `30103` (in `sandbox.env`). This mode has **no gVisor**: use it only for your own projects. The hardened setup is described in [SANDBOX-HOST.md](SANDBOX-HOST.md). Until a sandbox runs, everything else works and build/preview reports that the build machine is unavailable.
+The real sandbox needs Docker and, in the cloud, gVisor, so it runs **outside** the cluster. The gateway asks it on `sandbox:8080` for `/health/ready`, so something must answer there or the gateway never becomes Ready.
+
+- **Default (nothing to do):** the local overlay deploys `overlays/local/sandbox-stub`, a tiny stand-in that answers 200 on `:8080` and `:8090`. Everything works except building and previewing customer projects, which reports that the build machine is unavailable.
+- **Real sandbox (own projects only, no gVisor):** start it from `infrastructure/sandbox-host/` in the `kuasarai` repo on Docker Desktop, with its database, RabbitMQ and service URLs set to the NodePorts `localhost:30432`, `30672`, `30101`, `30102`, `30103` (in `sandbox.env`). Then make the `sandbox` Service an ExternalName for `host.docker.internal`: remove `sandbox-stub` from `resources` in `overlays/local/kustomization.yaml` and replace the `sandbox` Service patch there with `- {op: add, path: /spec/type, value: ExternalName}` and `- {op: add, path: /spec/externalName, value: host.docker.internal}`. The hardened setup is described in [SANDBOX-HOST.md](SANDBOX-HOST.md).
 
 ## 7. Developer mode: build the images yourself
 
@@ -102,7 +105,8 @@ Only for the machine that builds images (needs the `kuasarai` repo next to a che
 ## 8. Known limits
 
 - The first Windows run needed three things the check now names directly: the Ubuntu user in the `docker` group, `kind` and `kubectl` from `install-tools.sh`, and the RabbitMQ password file (`default_user.conf`, written by `secrets.sh`). The app pods start only after `rabbitmq-server-0` is `Running`. Do not force a sync while it is still starting.
-- kind's default network layer does not enforce NetworkPolicy, so the policies in `base/` are present but untested here. To enforce them (as in the cloud), create the cluster with Calico: `NETWORK_POLICY=1 local/bootstrap.sh` on a fresh cluster (`cluster-down.sh` first). Experimental: the local overlay has not been validated under enforcement, so expect to adjust policies such as the sandbox egress rule.
+- kind's default network layer (kindnet) **does enforce NetworkPolicy** since kind 0.33, so the policies in `base/` are active here too. Only the pods and ports that the laptop must reach are opened by `overlays/local/host-doors-networkpolicy.yaml`: the edge gateway (localhost:8080), the marketing site (localhost:3000), the database (30432) and the sandbox-host bridges (30101-30103, 30672). Without it every localhost port resets the connection. Policy changes take a few seconds to take effect. `NETWORK_POLICY=1 local/bootstrap.sh` (Calico) is still available on a fresh cluster; it is experimental and less tested than the default.
 - The **smoke** workflow (`.github/workflows/smoke.yml`, manual and weekly) runs `bootstrap.sh` end to end on a CI runner and checks `/health`.
 - Memory: requests are small but limits are the production ones; with less than 12 GB, pods can be evicted.
+- Argo CD reports a PVC that is still `Pending` as Progressing. kind's `standard` class binds a volume only when a pod uses it, and that pod comes in a later sync wave, so the sync would wait forever on `PersistentVolumeClaim/repos`. `argocd/argocd-cm-overrides.yaml` therefore tells Argo CD that a Pending PVC is Healthy. If you ever see `waiting for healthy state of /PersistentVolumeClaim/...` with no Deployments, check that this override is applied.
 - Windows on ARM is untested.

@@ -1,0 +1,13 @@
+# Stand-in for the sandbox execution host, for laptops that do not run the real sandbox (docs/LOCAL.md, section 6).
+# The real sandbox needs Docker (gVisor in the cloud) and lives outside the cluster. The gateway's /health/ready asks it on sandbox:8080,
+# so without anything behind the "sandbox" Service the gateway never becomes Ready and the whole app stays Degraded.
+# This stub answers 200 on every path on :8080 and :8090. Everything except building and previewing customer projects then works.
+# To use a real sandbox instead, remove "sandbox-stub" from overlays/local/kustomization.yaml and see docs/LOCAL.md section 6.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- deployment.yaml
+configMapGenerator:
+- name: sandbox-stub
+  files:
+  - default.conf=stub.conf

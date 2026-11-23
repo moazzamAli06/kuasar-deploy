@@ -5,6 +5,8 @@ namespace: kuasar-local
 resources:
 - ../../base
 - postgres
+- sandbox-stub
+- host-doors-networkpolicy.yaml
 components:
 - ../../components/cloud-kind
 # Secrets are created by local/secrets.sh (plain Secrets, never committed).
@@ -48,7 +50,8 @@ patches:
     apiVersion: apps/v1
     kind: Deployment
     metadata: {name: cloudflared}
-# --- the sandbox runs outside the cluster: on this Mac that is Docker Desktop (see docs/LOCAL.md, section 6) ---
+# --- the sandbox: the real one runs outside the cluster (Docker), see docs/LOCAL.md section 6. Until you run it, "sandbox" points at a small stand-in
+# (sandbox-stub) so the gateway becomes Ready and everything except building/previewing customer projects works. ---
 - target: {kind: EndpointSlice, name: sandbox-host}
   patch: |-
     $patch: delete
@@ -57,15 +60,7 @@ patches:
     metadata: {name: sandbox-host}
 - target: {kind: Service, name: sandbox}
   patch: |-
-    $patch: replace
-    apiVersion: v1
-    kind: Service
-    metadata:
-      name: sandbox
-      annotations: {argocd.argoproj.io/sync-wave: "0"}
-    spec:
-      type: ExternalName
-      externalName: host.docker.internal
+    - {op: add, path: /spec/selector, value: {app.kubernetes.io/name: sandbox-stub}}
 # --- images are public on Docker Hub (multi-arch), so no pull secret ---
 - target: {kind: Deployment}
   patch: |-

@@ -2,6 +2,12 @@
 # the default resource.exclusions hides EndpointSlice, but this repository manages one on purpose (base/sandbox-host/endpointslice.yaml
 # points the "sandbox" Service at the execution host). With the default, that resource is rejected at sync ("excluded in the settings").
 # This list is Argo CD v3.6's default MINUS EndpointSlice (Endpoints stay excluded). Review it when you upgrade Argo CD.
+#
+# Second override: PersistentVolumeClaim health. Argo CD reports a PVC that is still "Pending" as Progressing and waits for it before it
+# creates the next sync wave. With a StorageClass that uses volumeBindingMode WaitForFirstConsumer (kind's "standard", and many cloud
+# classes) a PVC only binds once a pod uses it, and that pod belongs to a LATER wave: a deadlock, the sync never gets past wave 0
+# (symptom: "waiting for healthy state of /PersistentVolumeClaim/repos", no Deployment is ever created). Pending is therefore accepted
+# as Healthy; only a Lost claim is Degraded. A pod that cannot get its volume still shows up through its own Deployment health.
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -26,3 +32,18 @@ data:
       kinds: [CiliumIdentity, CiliumEndpoint, CiliumEndpointSlice]
     - apiGroups: [kyverno.io, reports.kyverno.io, wgpolicyk8s.io]
       kinds: [PolicyReport, ClusterPolicyReport, EphemeralReport, ClusterEphemeralReport, AdmissionReport, ClusterAdmissionReport, BackgroundScanReport, ClusterBackgroundScanReport, UpdateRequest]
+  resource.customizations.health.PersistentVolumeClaim: |
+    hs = {}
+    if obj.status ~= nil and obj.status.phase ~= nil then
+      if obj.status.phase == "Lost" then
+        hs.status = "Degraded"
+        hs.message = "PersistentVolumeClaim is Lost"
+        return hs
+      end
+      hs.status = "Healthy"
+      hs.message = "PersistentVolumeClaim is " .. obj.status.phase
+      return hs
+    end
+    hs.status = "Progressing"
+    hs.message = "Waiting for the PersistentVolumeClaim status"
+    return hs

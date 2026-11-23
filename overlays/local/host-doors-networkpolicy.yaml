@@ -1,0 +1,26 @@
+# Local only. The base policies (default-deny, allow-in-namespace, edge-only-from-cloudflared) admit only pods of this namespace, and the
+# edge gateway only cloudflared. kind's network layer (kindnet) enforces NetworkPolicy, and locally there is no cloudflared: the doors from
+# the laptop are NodePorts (localhost:8080 app, :3000 marketing site, :30432 database, :30101-30103 and :30672 for the sandbox host), whose
+# traffic comes from outside the pod network. Without this policy every one of them resets the connection.
+# It opens only those pods and ports. The cloud overlays do not include it. The NodePorts are published on 127.0.0.1 only (local/kind-config.yaml.tmpl).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: local-host-doors
+  annotations:
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app.kubernetes.io/name
+      operator: In
+      values: [edge-gateway, marketing-web, postgres, rabbitmq, project, organization, billing]
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - ipBlock: {cidr: 0.0.0.0/0}
+    ports:
+    - {port: 8080, protocol: TCP}   # edge-gateway, and the bridges of project, organization, billing
+    - {port: 3000, protocol: TCP}   # marketing-web
+    - {port: 5432, protocol: TCP}   # postgres
+    - {port: 5672, protocol: TCP}   # rabbitmq (AMQP, for the sandbox host)
